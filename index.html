@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Simple F1 Cake</title>
+<style>
+  body {
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    font-family: Arial, Helvetica, sans-serif;
+    background: url('assets/brad.jpg.jpeg') center/cover no-repeat; /* background image */
+    color:#fff;
+  }
+
+  .cakeStack { display:flex; flex-direction:column; align-items:center; cursor:default; }
+  .tier { width:320px; border-radius:10px; box-shadow:0 6px 14px rgba(0,0,0,0.6); margin-top:-32px; }
+  .bottom { height:110px; background: repeating-linear-gradient(45deg,#000 0 18px,#fff 18px 36px); }
+  .middle { width:240px; height:90px; background:#d92a1a; }
+  .top { width:180px; height:70px; background:#444; border-radius:40px; position:relative; overflow:visible; }
+
+  .candles { position:absolute; left:50%; top:-42px; transform:translateX(-50%); width:180px; height:60px; pointer-events:none; }
+  .candle { position:absolute; width:8px; height:30px; background:#fff; border-radius:3px; transform-origin:bottom center; opacity:0; transform:scale(.6); }
+  @keyframes appear { to { opacity:1; transform:scale(1); } }
+  .flame { position:absolute; top:-14px; left:50%; transform:translateX(-50%); width:12px; height:12px; border-radius:50%;
+           background: radial-gradient(circle,#fff6a8 0 30%, #ffc34a 30% 60%, #ff8a00 60% 100%); animation:flick .15s infinite alternate; }
+  @keyframes flick { from{transform:translateY(0) scale(.95);} to{transform:translateY(-3px) scale(1.07);} }
+
+  .extinguish .flame { animation:none; opacity:0; transform:translateY(-30px) scale(.3); transition:all .9s ease; }
+
+  .smoke { position:absolute; width:10px; height:10px; background:rgba(255,255,255,.8); border-radius:50%; animation:rise 1.6s ease-out forwards; }
+  @keyframes rise { to { transform:translateY(-70px) scale(1.4); opacity:0; } }
+
+  .message { margin-top:18px; color:#ffcc00; font-weight:700; display:none; text-shadow:0 2px 5px rgba(0,0,0,0.8); }
+  .hint { margin-top:12px; color:#eee; font-size:0.95rem; text-shadow:0 1px 3px rgba(0,0,0,0.8); }
+</style>
+</head>
+<body>
+  <div class="cakeStack" id="cakeStack">
+    <div class="tier bottom"></div>
+    <div class="tier middle"></div>
+    <div class="tier top" id="cake">
+      <div class="candles" id="candles"></div>
+    </div>
+  </div>
+
+  <div class="message" id="message">Click the cake to reveal your birthday surprise!</div>
+  <div class="hint">💨 Blow on the screen (or press Enter) to put out the candles</div>
+
+<script>
+const candlesEl = document.getElementById('candles');
+const cake = document.getElementById('cake');
+const msg = document.getElementById('message');
+
+function addCandles(count=20){
+  const w = 180, h = 60, cx = w/2, cy = h/2;
+  const rx = 70, ry = 20;
+  for(let i=0;i<count;i++){
+    const c = document.createElement('div');
+    c.className = 'candle';
+    const t = (i/count) * Math.PI * 2;
+    const x = cx + rx * Math.cos(t);
+    const y = cy + ry * Math.sin(t);
+    c.style.left = (x - 4) + 'px';
+    c.style.top = (y - 32) + 'px';
+    c.style.animation = `appear .4s forwards`;
+    c.style.animationDelay = `${i*0.06}s`;
+    const f = document.createElement('div');
+    f.className = 'flame';
+    c.appendChild(f);
+    candlesEl.appendChild(c);
+  }
+}
+addCandles(20);
+
+let micActive = false;
+async function startMicOnce(){
+  if(micActive) return;
+  micActive = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    src.connect(analyser);
+    const data = new Uint8Array(analyser.fftSize);
+    let last = 0;
+    function loop(){
+      analyser.getByteTimeDomainData(data);
+      let sum=0;
+      for(let i=0;i<data.length;i++){
+        const v = (data[i]-128)/128;
+        sum += v*v;
+      }
+      const rms = Math.sqrt(sum/data.length);
+      if(rms > 0.14 && Date.now() - last > 900){
+        last = Date.now();
+        extinguishAll();
+      }
+      requestAnimationFrame(loop);
+    }
+    loop();
+  } catch(e){ console.warn('Mic unavailable', e); }
+}
+
+let done = false;
+function extinguishAll(){
+  if(done) return;
+  done = true;
+  const candles = document.querySelectorAll('.candle');
+  candles.forEach(c=>{
+    c.classList.add('extinguish');
+    for(let s=0;s<2;s++){
+      const puff=document.createElement('div');
+      puff.className='smoke';
+      const left=parseFloat(c.style.left)+(Math.random()*6-3);
+      const top=parseFloat(c.style.top)+(Math.random()*6-3);
+      puff.style.left=left+'px';
+      puff.style.top=top+'px';
+      puff.style.animationDelay=`${Math.random()*0.25}s`;
+      candlesEl.appendChild(puff);
+      setTimeout(()=>puff.remove(),2000);
+    }
+  });
+  setTimeout(()=>{ msg.style.display='block'; },900);
+  cake.style.cursor='pointer';
+  cake.onclick=()=> window.location.href='note.html';
+}
+
+window.addEventListener('click', startMicOnce, { once:true });
+window.addEventListener('touchstart', startMicOnce, { once:true });
+window.addEventListener('keydown', (e)=>{ if(e.key==='Enter') extinguishAll(); });
+</script>
+</body>
+</html>
